@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>LaundryGuide 洗濯表示タグ読取</title>
+<meta name="theme-color" content="#2f8fd4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="LaundryGuide">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{
+  --primary:#2f8fd4; --primary-dark:#1f6fab; --bg:#eef3f7; --card:#ffffff;
+  --text:#1c2733; --muted:#7a8896; --accent:#f4a83a; --danger:#e05b5b;
+  --ok:#3aaf6e; --line:#e3eaf0; --shadow:0 4px 16px rgba(30,60,90,.10);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;
+  background:#0b1622;color:var(--text);display:flex;justify-content:center;
+  align-items:center;min-height:100vh;padding:16px;
+}
+.phone{
+  width:390px;max-width:100%;height:780px;max-height:96vh;background:var(--bg);
+  border-radius:38px;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden;
+  position:relative;display:flex;flex-direction:column;border:10px solid #11202f;
+}
+/* 実機 / インストール時はフルスクリーン化（擬似フレームを外す） */
+@media (display-mode:standalone),(display-mode:fullscreen),(max-width:480px){
+  body{padding:0;background:var(--bg);align-items:stretch}
+  .phone{width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0;border:0;box-shadow:none}
+  .statusbar{display:none!important}
+  .appbar{padding-top:calc(14px + env(safe-area-inset-top))}
+}
+.statusbar{height:34px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:13px;font-weight:600;flex-shrink:0;color:var(--text)}
+.appbar{background:var(--primary);color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px;
+  flex-shrink:0;box-shadow:0 2px 8px rgba(47,143,212,.3);z-index:5}
+.appbar h1{font-size:18px;font-weight:700;flex:1}
+.appbar .back{cursor:pointer;width:28px;display:flex;color:#fff}
+.appbar .act{cursor:pointer;color:#fff}
+.screen{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;position:relative}
+.screen::-webkit-scrollbar{width:0}
+.pad{padding:18px}
+.hidden{display:none!important}
+.ic{width:1.15em;height:1.15em;display:inline-block;vertical-align:-0.16em;stroke:currentColor;
+  fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.appbar .back .ic,.appbar .act .ic{width:24px;height:24px}
+.hero-btn .cam .ic{width:52px;height:52px;stroke-width:1.5}
+.cam-placeholder .ico .ic{width:58px;height:58px;stroke-width:1.5}
+.cam-side .ci .ic{width:23px;height:23px}
+.result-banner .bi .ic{width:30px;height:30px}
+.bottomnav .nav .ni .ic{width:22px;height:22px}
+.tag .ic{width:14px;height:14px;color:var(--ok);vertical-align:-0.12em}
+.mark-card .warn .ic{width:18px;height:18px;flex-shrink:0;margin-top:1px}
+.chev .ic{width:18px;height:18px}
+.sec-title .ic{width:17px;height:17px}
+.search-box .ic{width:20px;height:20px}
+
+.hero-btn{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;border:none;
+  border-radius:24px;width:100%;padding:30px 20px;display:flex;flex-direction:column;align-items:center;
+  gap:13px;cursor:pointer;box-shadow:var(--shadow);transition:transform .1s}
+.hero-btn:active{transform:scale(.97)}
+.hero-btn .t{font-size:21px;font-weight:700}
+.hero-btn .s{font-size:13px;opacity:.9}
+.sec-title{font-size:15px;font-weight:700;margin:22px 4px 12px;display:flex;align-items:center;gap:7px}
+.sec-title .more{margin-left:auto;font-size:12px;color:var(--primary);font-weight:600;cursor:pointer}
+.row-card{background:var(--card);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;
+  box-shadow:var(--shadow);margin-bottom:10px;cursor:pointer;transition:transform .08s}
+.row-card:active{transform:scale(.98)}
+.row-card .thumb{width:50px;height:50px;border-radius:12px;background:var(--bg);display:flex;align-items:center;
+  justify-content:center;flex-shrink:0;overflow:hidden}
+.row-card .thumb svg{width:36px;height:36px}
+.row-card .thumb img{width:100%;height:100%;object-fit:cover}
+.row-card .info{flex:1;min-width:0}
+.row-card .info .nm{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-card .info .dt{font-size:12px;color:var(--muted);margin-top:2px}
+.row-card .chev{color:var(--muted)}
+.row-card .del{color:var(--muted);padding:6px;cursor:pointer}
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:20px;background:var(--card);
+  border-radius:16px;box-shadow:var(--shadow);line-height:1.6}
+
+.cam-screen{background:#0c1118;display:flex;flex-direction:column;height:100%}
+.cam-feed{flex:1;position:relative;overflow:hidden;background:#000}
+.cam-feed video{width:100%;height:100%;object-fit:cover}
+.cam-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;color:#5d6b7a;gap:10px;background:#11161d;text-align:center;padding:24px}
+.guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:74%;height:42%;
+  border:2px solid rgba(255,255,255,.7);border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.32);pointer-events:none}
+.guide::before{content:"洗濯タグを枠内に合わせて撮影";position:absolute;top:-30px;left:0;right:0;text-align:center;
+  color:#fff;font-size:12px;text-shadow:0 1px 3px #000}
+.guide .corner{position:absolute;width:24px;height:24px;border:3px solid var(--accent)}
+.guide .c1{top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.guide .c2{top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.guide .c3{bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.guide .c4{bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.cam-controls{background:#0c1118;padding:18px 24px calc(18px + env(safe-area-inset-bottom));display:flex;
+  align-items:center;justify-content:space-between;flex-shrink:0}
+.shutter{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid #b9c4cf;cursor:pointer;transition:transform .1s}
+.shutter:active{transform:scale(.92)}
+.cam-side{width:58px;height:54px;border-radius:14px;background:#1b2735;color:#cdd7e1;border:none;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;cursor:pointer}
+
+.captured-bar{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px;
+  box-shadow:var(--shadow);margin-bottom:14px}
+.captured-bar img{width:84px;height:84px;border-radius:12px;object-fit:cover;background:var(--bg);flex-shrink:0}
+.captured-bar .ct{font-size:13px;color:var(--muted);line-height:1.5}
+.captured-bar .ct b{color:var(--text);font-size:14px}
+
+.search-box{display:flex;align-items:center;background:var(--card);border-radius:14px;padding:11px 14px;
+  box-shadow:var(--shadow);gap:10px;margin-bottom:14px}
+.search-box input{border:none;outline:none;flex:1;font-size:15px;background:transparent}
+.cat-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px}
+.cat-tabs::-webkit-scrollbar{height:0}
+.cat-tab{flex-shrink:0;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:8px 15px;
+  font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
+.cat-tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.gcell{background:var(--card);border-radius:16px;padding:12px 8px 10px;text-align:center;cursor:pointer;
+  box-shadow:var(--shadow);transition:transform .08s;position:relative;border:2px solid transparent}
+.gcell:active{transform:scale(.95)}
+.gcell.sel{border-color:var(--primary);background:#eaf4fc}
+.gcell svg.mk{width:42px;height:42px;margin-bottom:6px}
+.gcell .gn{font-size:11px;font-weight:600;line-height:1.3;color:#3a4a58}
+.gcell .badge{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--primary);
+  color:#fff;display:none;align-items:center;justify-content:center}
+.gcell.sel .badge{display:flex}
+.gcell .badge .ic{width:13px;height:13px;stroke-width:2.6}
+
+.result-banner{background:linear-gradient(135deg,var(--ok),#2e9a5f);color:#fff;border-radius:18px;padding:15px 18px;
+  display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);margin-bottom:12px}
+.result-banner .bt{font-size:15px;font-weight:700}
+.result-banner .bs{font-size:12px;opacity:.92;margin-top:2px}
+.result-photo{width:100%;border-radius:16px;margin-bottom:14px;box-shadow:var(--shadow);max-height:200px;object-fit:cover}
+.mark-card{background:var(--card);border-radius:18px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+.mark-card .head{display:flex;align-items:center;gap:14px}
+.mark-card .micon{width:62px;height:62px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mark-card .micon svg{width:46px;height:46px}
+.mark-card .mtitle{flex:1}
+.mark-card .mtitle .cat{font-size:11px;color:var(--primary);font-weight:700}
+.mark-card .mtitle .nm{font-size:16px;font-weight:700;margin-top:1px}
+.mark-card .desc{font-size:14px;line-height:1.6;margin-top:12px;color:#2c3a47}
+.mark-card .tag{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border-radius:10px;padding:6px 10px;
+  font-size:12px;font-weight:600;margin:8px 6px 0 0;color:#3a4a58}
+.mark-card .warn{background:#fdeeee;color:var(--danger);border-radius:12px;padding:10px 12px;font-size:12.5px;
+  margin-top:12px;display:flex;gap:8px;line-height:1.5}
+.btn-row{display:flex;gap:10px;margin-top:6px}
+.btn{flex:1;border:none;border-radius:14px;padding:14px;font-size:14px;font-weight:700;cursor:pointer;display:flex;
+  align-items:center;justify-content:center;gap:7px;transition:transform .08s}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-ghost{background:var(--card);color:var(--primary);box-shadow:var(--shadow)}
+.btn-fav{background:var(--accent);color:#fff}
+.btn-fav.on{background:#e0902a}
+.sticky-save{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 28%);padding:14px 0 4px;margin-top:6px}
+
+.modal-bg{position:fixed;inset:0;background:rgba(10,20,30,.5);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:var(--bg);width:390px;max-width:100%;border-radius:24px 24px 0 0;padding:8px 0 22px;max-height:85%;
+  overflow-y:auto;animation:slideup .25s}
+@keyframes slideup{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal .grip{width:42px;height:5px;background:#cbd5dd;border-radius:3px;margin:8px auto 4px}
+
+.bottomnav{display:flex;background:var(--card);border-top:1px solid var(--line);flex-shrink:0}
+.bottomnav .nav{flex:1;padding:9px 0 calc(9px + env(safe-area-inset-bottom));display:flex;flex-direction:column;
+  align-items:center;gap:3px;cursor:pointer;color:var(--muted);font-size:10.5px;font-weight:600}
+.bottomnav .nav.active{color:var(--primary)}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(28,39,51,.95);color:#fff;
+  padding:11px 20px;border-radius:24px;font-size:13px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
+.fontctl{display:flex;gap:8px;align-items:center;margin-top:8px}
+.fontctl button{height:34px;min-width:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.install-bar{background:#fff7ea;border:1px solid #f4d9a8;border-radius:14px;padding:12px 14px;margin-bottom:14px;
+  display:flex;align-items:center;gap:10px;font-size:13px;color:#7a5a1e}
+.install-bar button{margin-left:auto;background:var(--accent);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="phone" id="app">
+  <div class="statusbar"><span id="clock">9:41</span><span class="dots" data-ic="signal"></span></div>
+  <div class="appbar" id="appbar">
+    <span class="back hidden" id="backBtn" onclick="goBack()" data-ic="back"></span>
+    <h1 id="title">LaundryGuide</h1>
+    <span class="act" id="searchAct" onclick="nav('search')" data-ic="search"></span>
+  </div>
+
+  <!-- HOME -->
+  <div class="screen pad" id="screen-home">
+    <div class="install-bar hidden" id="installBar"><span data-ic="download"></span>ホーム画面に追加してアプリとして使えます<button onclick="doInstall()">追加</button></div>
+    <button class="hero-btn" onclick="nav('camera')">
+      <span class="cam" data-ic="camera"></span>
+      <span class="t">カメラで読み取る</span>
+      <span class="s">洗濯表示タグを撮影してマークを記録</span>
+    </button>
+    <div class="sec-title"><span data-ic="clock"></span> 最近の履歴 <span class="more" onclick="nav('history')">すべて見る</span></div>
+    <div id="homeHistory"></div>
+    <div class="sec-title"><span data-ic="star"></span> お気に入りの衣類 <span class="more" onclick="nav('favorites')">すべて見る</span></div>
+    <div id="homeFav"></div>
+  </div>
+
+  <!-- CAMERA -->
+  <div class="screen hidden" id="screen-camera" style="padding:0">
+    <div class="cam-screen">
+      <div class="cam-feed" id="camFeed">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="cam-placeholder hidden" id="camPlaceholder">
+          <span class="ico" data-ic="camera"></span>
+          <div id="camMsg">カメラを起動しています…</div>
+          <div style="font-size:12px">起動できない場合は<br>「ギャラリー」から写真を選べます</div>
+        </div>
+        <div class="guide" id="guide"><span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span></div>
+      </div>
+      <div class="cam-controls">
+        <button class="cam-side" onclick="pickGallery()"><span class="ci" data-ic="image"></span>ギャラリー</button>
+        <button class="shutter" onclick="capture()"></button>
+        <button class="cam-side" onclick="flipCam()"><span class="ci" data-ic="flip"></span>切替</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" capture="environment" class="hidden" onchange="onFile(event)">
+    <canvas id="canvas" class="hidden"></canvas>
+  </div>
+
+  <!-- TAG (撮影後にマークを選ぶ) -->
+  <div class="screen pad hidden" id="screen-tag">
+    <div class="captured-bar">
+      <img id="tagPhoto" alt="撮影画像">
+      <div class="ct"><b>見えた洗濯マークを選んでください</b><br>タグに描かれているマークをタップ（複数可）</div>
+    </div>
+    <div class="search-box"><span data-ic="search" style="color:var(--muted)"></span><input id="tagSearch" placeholder="マークを絞り込む" oninput="renderTagGrid()"></div>
+    <div class="cat-tabs" id="tagCatTabs"></div>
+    <div class="grid" id="tagGrid"></div>
+    <div class="sticky-save">
+      <button class="btn btn-primary" id="saveBtn" onclick="saveCapture()" disabled>選択したマークを保存</button>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="screen pad hidden" id="screen-result">
+    <div class="result-banner">
+      <span class="bi" data-ic="check"></span>
+      <div><div class="bt">読み取り内容</div><div class="bs" id="resultCount"></div></div>
+    </div>
+    <img id="resultPhoto" class="result-photo hidden" alt="">
+    <div id="resultMarks"></div>
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn btn-fav" id="favToggle" onclick="toggleFavCurrent()"></button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" onclick="nav('camera')"><span data-ic="camera"></span> 再度読み取る</button>
+      <button class="btn btn-primary" onclick="nav('home')"><span data-ic="home"></span> ホームへ</button>
+    </div>
+  </div>
+
+  <!-- SEARCH -->
+  <div class="screen pad hidden" id="screen-search">
+    <div class="search-box"><span data-ic="search" style="color:var(--muted)"></span><input id="searchInput" placeholder="マーク名・キーワードで検索" oninput="renderSearch()"></div>
+    <div class="cat-tabs" id="catTabs"></div>
+    <div class="grid" id="searchGrid"></div>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="screen pad hidden" id="screen-history"><div id="historyList"></div></div>
+  <!-- FAVORITES -->
+  <div class="screen pad hidden" id="screen-favorites"><div id="favList"></div></div>
+
+  <!-- SETTINGS -->
+  <div class="screen pad hidden" id="screen-settings">
+    <div class="sec-title"><span data-ic="gear"></span> 設定</div>
+    <div class="row-card" style="cursor:default"><div class="info"><div class="nm">文字サイズ</div><div class="dt">表示の見やすさを調整</div>
+      <div class="fontctl"><button onclick="setFont(-1)">A-</button><button onclick="setFont(0)">標準</button><button onclick="setFont(1)">A+</button></div></div></div>
+    <div class="row-card" style="cursor:default"><div class="info"><div class="nm">データを管理</div><div class="dt">この端末に保存された履歴・お気に入り</div>
+      <div class="fontctl"><button style="color:var(--danger)" onclick="clearHistory()">履歴を削除</button><button style="color:var(--danger)" onclick="clearAll()">全データ削除</button></div></div></div>
+    <div class="empty" style="margin-top:14px;text-align:left">
+      <b>LaundryGuide</b> v1.0 <span id="netState"></span><br>
+      撮影画像と履歴はこの端末内（ブラウザ）にのみ保存され、外部送信しません。<br>
+      洗濯表示は JIS L0001 / ISO 3758 に準拠（19種を収録）。
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="bottomnav" id="bottomnav">
+    <div class="nav active" data-s="home" onclick="nav('home')"><span class="ni" data-ic="home"></span>ホーム</div>
+    <div class="nav" data-s="search" onclick="nav('search')"><span class="ni" data-ic="search"></span>検索</div>
+    <div class="nav" data-s="camera" onclick="nav('camera')"><span class="ni" data-ic="camera"></span>読取</div>
+    <div class="nav" data-s="favorites" onclick="nav('favorites')"><span class="ni" data-ic="star"></span>お気に入り</div>
+    <div class="nav" data-s="settings" onclick="nav('settings')"><span class="ni" data-ic="gear"></span>設定</div>
+  </div>
+</div>
+
+<script>
+/* ===== シンプルな線画アイコン ===== */
+const ICONS={
+  camera:'<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7l1.4-2.2h4.2L15.5 7"/><circle cx="12" cy="13.3" r="3.6"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><line x1="16" y1="16" x2="21" y2="21"/>',
+  home:'<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.8V20h13V9.8"/>',
+  star:'<path d="M12 3.5l2.5 5.3 5.8.6-4.3 4 1.2 5.7L12 16.6 6.8 18.1 8 12.4 3.7 9.4l5.8-.6z"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1L5.3 5.3"/>',
+  clock:'<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 1.8"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M4.5 18l5-4.7 3.5 3.3 3-2.6 3.5 3"/>',
+  flip:'<path d="M4 11a8 8 0 0 1 13.5-4.5L20 9"/><path d="M20 13a8 8 0 0 1-13.5 4.5L4 15"/><path d="M20 4.5V9h-4.5M4 19.5V15h4.5"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="M7.8 12.4l2.8 2.8 5.6-6"/>',
+  checkS:'<path d="M4 12.5l4.5 4.5L20 5.5"/>',
+  warn:'<path d="M12 3.5l9 16H3z"/><line x1="12" y1="9.5" x2="12" y2="14"/><line x1="12" y1="16.8" x2="12" y2="16.9"/>',
+  chevR:'<path d="M9 5l7 7-7 7"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>',
+  trash:'<path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/>',
+  download:'<path d="M12 3v12M7 11l5 5 5-5M5 20h14"/>',
+  signal:'<rect x="2" y="9" width="2.6" height="5" rx="1"/><rect x="6" y="6.5" width="2.6" height="7.5" rx="1"/><rect x="10" y="4" width="2.6" height="10" rx="1"/><rect x="33" y="4.5" width="13" height="8" rx="2"/><rect x="34.2" y="5.7" width="8" height="5.6" rx="1" fill="currentColor" stroke="none"/>'
+};
+function icon(name){const vb=name==='signal'?'0 0 50 16':'0 0 24 24';return '<svg class="ic" viewBox="'+vb+'" xmlns="http://www.w3.org/2000/svg">'+(ICONS[name]||'')+'</svg>';}
+function loadIcons(root){(root||document).querySelectorAll('[data-ic]').forEach(el=>{el.innerHTML=icon(el.getAttribute('data-ic'));});}
+
+/* ===== 洗濯表示マーク DB (JIS L0001 / ISO 3758) ===== */
+function svgIcon(inner){return '<svg class="mk" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" stroke="#1c2733" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">'+inner+'</svg>';}
+const TUB='M15 38 H85 L80 80 Q78 86 72 86 H28 Q22 86 20 80 Z M15 38 Q15 30 25 30 Q35 30 35 36';
+const TRIANGLE='M20 25 L80 25 L50 85 Z';
+const SQUARE='M22 25 H78 V80 H22 Z';
+const CIRCLE='M50 18 A32 32 0 1 0 50 82 A32 32 0 1 0 50 18';
+const IRON='M14 70 L24 44 Q27 38 40 38 H86 L80 70 Z M14 70 H80';
+function dots(n){let s='';const xs=n==1?[50]:n==2?[40,60]:[35,50,65];for(const x of xs)s+='<circle cx="'+x+'" cy="55" r="4.5" fill="#1c2733" stroke="none"/>';return s;}
+const CROSS='<line x1="14" y1="14" x2="86" y2="86" stroke="#e05b5b" stroke-width="6"/><line x1="86" y1="14" x2="14" y2="86" stroke="#e05b5b" stroke-width="6"/>';
+const DB=[
+ {id:'w40',cat:'洗い',name:'液温40℃ 標準洗濯',icon:svgIcon('<path d="'+TUB+'"/><text x="50" y="72" font-size="22" fill="#1c2733" stroke="none" text-anchor="middle">40</text>'),desc:'液温は40℃を限度とし、洗濯機で通常の強さで洗えます。',method:['温度40℃まで','洗濯機OK','通常コース'],warn:''},
+ {id:'w30w',cat:'洗い',name:'液温30℃ 弱洗濯',icon:svgIcon('<path d="'+TUB+'"/><text x="50" y="70" font-size="20" fill="#1c2733" stroke="none" text-anchor="middle">30</text><line x1="28" y1="84" x2="72" y2="84"/>'),desc:'液温は30℃を限度に、洗濯機で弱い水流の弱洗濯ができます。下線は処理の弱さを表します。',method:['温度30℃まで','弱水流','おしゃれ着洗い'],warn:'型崩れしやすい衣類です。ネット使用を推奨します。'},
+ {id:'whand',cat:'洗い',name:'手洗い（40℃まで）',icon:svgIcon('<path d="'+TUB+'"/><path d="M38 58 Q50 50 62 58 Q66 62 60 66 L42 66 Q36 62 38 58" fill="#1c2733" stroke="none"/>'),desc:'液温は40℃を限度に手洗いができます。洗濯機は使用できません。',method:['手洗いのみ','40℃まで','やさしく押し洗い'],warn:'もみ洗い・絞りすぎは型崩れの原因になります。'},
+ {id:'wno',cat:'洗い',name:'家庭洗濯禁止',icon:svgIcon('<path d="'+TUB+'"/>'+CROSS),desc:'家庭での洗濯はできません。クリーニング店に相談してください。',method:['水洗い不可','専門店へ'],warn:'水洗いすると縮み・色落ち・変形の恐れがあります。'},
+ {id:'bl',cat:'漂白',name:'塩素・酸素系漂白OK',icon:svgIcon('<path d="'+TRIANGLE+'"/>'),desc:'塩素系・酸素系どちらの漂白剤も使用できます。',method:['漂白OK','塩素系/酸素系'],warn:''},
+ {id:'blo',cat:'漂白',name:'酸素系のみ漂白可',icon:svgIcon('<path d="'+TRIANGLE+'"/><line x1="30" y1="38" x2="44" y2="64" stroke-width="4"/><line x1="70" y1="38" x2="56" y2="64" stroke-width="4"/>'),desc:'酸素系漂白剤のみ使用可。塩素系漂白剤は使えません。',method:['酸素系のみ','色柄物向き'],warn:'塩素系漂白剤は色落ち・生地傷みの原因になります。'},
+ {id:'blno',cat:'漂白',name:'漂白禁止',icon:svgIcon('<path d="'+TRIANGLE+'"/>'+CROSS),desc:'漂白剤は使用できません。',method:['漂白不可'],warn:'漂白剤の使用は色落ち・変色を招きます。'},
+ {id:'tdlow',cat:'乾燥',name:'タンブル乾燥 低温',icon:svgIcon('<path d="'+SQUARE+'"/><circle cx="50" cy="52" r="20"/><circle cx="50" cy="52" r="4" fill="#1c2733" stroke="none"/>'),desc:'タンブル乾燥ができます（排気温度上限60℃の低温）。',method:['乾燥機OK','低温60℃まで'],warn:''},
+ {id:'tdno',cat:'乾燥',name:'タンブル乾燥禁止',icon:svgIcon('<path d="'+SQUARE+'"/><circle cx="50" cy="52" r="20"/>'+CROSS),desc:'タンブル乾燥はできません。',method:['乾燥機不可'],warn:'高温の回転乾燥は縮み・型崩れの原因になります。'},
+ {id:'dhang',cat:'乾燥',name:'つり干し（日陰）',icon:svgIcon('<path d="'+SQUARE+'"/><line x1="22" y1="25" x2="44" y2="25" stroke-width="6"/><line x1="33" y1="25" x2="33" y2="80"/>'),desc:'脱水後、日陰でつり干しします。左上の斜線は日陰を表します。',method:['つり干し','日陰','脱水後すぐ'],warn:'直射日光は変色の恐れがあります。'},
+ {id:'dflat',cat:'乾燥',name:'平干し',icon:svgIcon('<path d="'+SQUARE+'"/><line x1="30" y1="52" x2="70" y2="52" stroke-width="6"/>'),desc:'平らな場所に置いて干します。ニットなど型崩れしやすい衣類向き。',method:['平干し','形を整えて'],warn:'つり干しすると自重で伸びる恐れがあります。'},
+ {id:'ir-h',cat:'アイロン',name:'高温アイロン（200℃）',icon:svgIcon('<path d="'+IRON+'"/>'+dots(3)),desc:'底面温度200℃を限度に高温でアイロンがけできます。',method:['高温OK','200℃まで','綿・麻向き'],warn:''},
+ {id:'ir-m',cat:'アイロン',name:'中温アイロン（150℃）',icon:svgIcon('<path d="'+IRON+'"/>'+dots(2)),desc:'底面温度150℃を限度に中温でアイロンがけできます。',method:['中温','150℃まで','当て布推奨'],warn:''},
+ {id:'ir-l',cat:'アイロン',name:'低温アイロン（110℃）',icon:svgIcon('<path d="'+IRON+'"/>'+dots(1)),desc:'底面温度110℃を限度に低温でアイロンがけ。スチームは不可。',method:['低温','110℃まで','スチーム不可'],warn:'高温は生地を傷めます。化繊・絹に注意。'},
+ {id:'ir-no',cat:'アイロン',name:'アイロン禁止',icon:svgIcon('<path d="'+IRON+'"/>'+CROSS),desc:'アイロンがけはできません。',method:['アイロン不可'],warn:'熱で生地が溶ける・テカる恐れがあります。'},
+ {id:'dryP',cat:'クリーニング',name:'ドライクリーニング可',icon:svgIcon('<path d="'+CIRCLE+'"/><text x="50" y="60" font-size="26" fill="#1c2733" stroke="none" text-anchor="middle">P</text>'),desc:'パークロロエチレン等によるドライクリーニングができます。',method:['ドライOK','専門店対応'],warn:''},
+ {id:'wetW',cat:'クリーニング',name:'ウェットクリーニング可',icon:svgIcon('<path d="'+CIRCLE+'"/><text x="50" y="60" font-size="26" fill="#1c2733" stroke="none" text-anchor="middle">W</text>'),desc:'専門店による特殊な水洗い（ウェットクリーニング）ができます。',method:['ウェットOK','専門店対応'],warn:''},
+ {id:'dryNo',cat:'クリーニング',name:'ドライクリーニング不可',icon:svgIcon('<path d="'+CIRCLE+'"/>'+CROSS),desc:'ドライクリーニングはできません。',method:['ドライ不可'],warn:'溶剤で変質・装飾剥がれの恐れがあります。'},
+];
+const CATS=['すべて','洗い','漂白','乾燥','アイロン','クリーニング'];
+function markById(id){return DB.find(m=>m.id===id);}
+
+/* ===== 永続化 (localStorage) ===== */
+const LS={hist:'lg_history',fav:'lg_favorites',font:'lg_font'};
+let history=[], favorites=[];
+function save(){try{localStorage.setItem(LS.hist,JSON.stringify(history));localStorage.setItem(LS.fav,JSON.stringify(favorites));}catch(e){}}
+function load(){
+  try{history=JSON.parse(localStorage.getItem(LS.hist))||[];favorites=JSON.parse(localStorage.getItem(LS.fav))||[];}catch(e){history=[];favorites=[];}
+  if(!localStorage.getItem('lg_seeded') && history.length===0 && favorites.length===0){
+    favorites=[{id:'seed1',name:'通勤用ワイシャツ',marks:['w40','bl','ir-h','dhang'],date:dateStr(),photo:null}];
+    history=[{id:'seed-h1',name:'ウールのニット',marks:['whand','blno','dflat','ir-l'],date:dateStr(),photo:null}];
+    try{localStorage.setItem('lg_seeded','1');}catch(e){}
+    save();
+  }
+}
+
+/* ===== ナビ ===== */
+let stack=['home'], currentResult=null;
+function nav(s,push=true){
+  document.querySelectorAll('.screen').forEach(e=>e.classList.add('hidden'));
+  document.getElementById('screen-'+s).classList.remove('hidden');
+  if(push && stack[stack.length-1]!==s) stack.push(s);
+  const titles={home:'LaundryGuide',camera:'カメラ読み取り',tag:'マークを選択',result:'読み取り結果',search:'マークを検索',history:'読み取り履歴',favorites:'お気に入り',settings:'設定'};
+  document.getElementById('title').textContent=titles[s];
+  document.getElementById('backBtn').classList.toggle('hidden', s==='home');
+  document.getElementById('searchAct').classList.toggle('hidden', s==='search'||s==='camera');
+  document.querySelectorAll('.bottomnav .nav').forEach(n=>n.classList.toggle('active', n.dataset.s===s));
+  document.getElementById('bottomnav').style.display = (s==='camera')?'none':'flex';
+  if(s!=='camera') stopCamera();
+  if(s==='home') renderHome();
+  if(s==='search'){renderCatTabs('catTabs','search');renderSearch();}
+  if(s==='history') renderHistory();
+  if(s==='favorites') renderFavorites();
+  if(s==='camera') startCamera();
+  if(s==='settings') updateNetState();
+  document.getElementById('screen-'+s).scrollTop=0;
+}
+function goBack(){ if(stack.length>1){stack.pop();nav(stack[stack.length-1],false);} else nav('home',false); }
+
+/* ===== ホーム ===== */
+function renderHome(){
+  const h=document.getElementById('homeHistory');
+  h.innerHTML=history.length?history.slice(0,3).map(it=>rowCard(it)).join(''):'<div class="empty">まだ履歴がありません。カメラで読み取ってみましょう。</div>';
+  const f=document.getElementById('homeFav');
+  f.innerHTML=favorites.length?favorites.slice(0,3).map(it=>rowCard(it)).join(''):'<div class="empty">お気に入り登録した衣類はありません。</div>';
+}
+function thumb(it){
+  if(it.photo) return '<div class="thumb"><img src="'+it.photo+'"></div>';
+  const first=markById(it.marks[0]); return '<div class="thumb">'+(first?first.icon:'')+'</div>';
+}
+function rowCard(it,delKind){
+  const del = delKind?'<span class="del" onclick="event.stopPropagation();delItem(\''+delKind+'\',\''+it.id+'\')">'+icon('trash')+'</span>':'<span class="chev">'+icon('chevR')+'</span>';
+  return '<div class="row-card" onclick="openResult(\''+it.id+'\')">'+thumb(it)
+    +'<div class="info"><div class="nm">'+esc(it.name)+'</div><div class="dt">'+it.marks.length+'マーク・'+it.date+'</div></div>'+del+'</div>';
+}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ===== カメラ ===== */
+let stream=null, facing='environment', capturedPhoto=null, tagSel=new Set(), tagCat='すべて';
+async function startCamera(){
+  const v=document.getElementById('video'), ph=document.getElementById('camPlaceholder');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ showCamFallback('お使いの環境ではカメラを利用できません'); return; }
+  try{
+    stopCamera();
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}});
+    v.srcObject=stream; v.classList.remove('hidden'); ph.classList.add('hidden');
+  }catch(e){ showCamFallback(location.protocol==='file:'?'ファイルから直接開くとカメラは使えません。サーバー経由(https)で開くか、ギャラリーから選んでください':'カメラへのアクセスが許可されていません'); }
+}
+function showCamFallback(msg){
+  document.getElementById('video').classList.add('hidden');
+  const ph=document.getElementById('camPlaceholder'); ph.classList.remove('hidden');
+  document.getElementById('camMsg').textContent=msg;
+}
+function stopCamera(){ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;} }
+function flipCam(){ facing=facing==='environment'?'user':'environment'; startCamera(); }
+function pickGallery(){ document.getElementById('fileInput').click(); }
+function onFile(e){ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=ev=>{processImage(ev.target.result);}; r.readAsDataURL(f); e.target.value=''; }
+function capture(){
+  const v=document.getElementById('video');
+  if(stream && v.videoWidth){
+    const c=document.getElementById('canvas'); c.width=v.videoWidth; c.height=v.videoHeight;
+    c.getContext('2d').drawImage(v,0,0); processImage(c.toDataURL('image/jpeg',0.85));
+  } else { pickGallery(); }
+}
+/* 画像を縮小して保存サイズを抑える */
+function processImage(dataUrl){
+  const img=new Image();
+  img.onload=()=>{
+    const max=720; let w=img.width,h=img.height;
+    if(w>h && w>max){h=h*max/w;w=max;} else if(h>=w && h>max){w=w*max/h;h=max;}
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(img,0,0,w,h);
+    capturedPhoto=c.toDataURL('image/jpeg',0.7);
+    openTagPicker();
+  };
+  img.onerror=()=>{ capturedPhoto=dataUrl; openTagPicker(); };
+  img.src=dataUrl;
+}
+function openTagPicker(){
+  stopCamera(); tagSel=new Set(); tagCat='すべて';
+  document.getElementById('tagPhoto').src=capturedPhoto;
+  document.getElementById('tagSearch').value='';
+  renderCatTabs('tagCatTabs','tag'); renderTagGrid(); updateSaveBtn();
+  nav('tag');
+}
+function renderTagGrid(){
+  const q=(document.getElementById('tagSearch').value||'').toLowerCase();
+  const list=DB.filter(m=>(tagCat==='すべて'||m.cat===tagCat)&&(m.name.toLowerCase().includes(q)||m.cat.includes(q)||m.method.join('').includes(q)));
+  document.getElementById('tagGrid').innerHTML=list.map(m=>
+    '<div class="gcell'+(tagSel.has(m.id)?' sel':'')+'" onclick="toggleTag(\''+m.id+'\')">'+
+    '<div class="badge">'+icon('checkS')+'</div>'+m.icon+'<div class="gn">'+m.name+'</div></div>').join('')
+    || '<div class="empty" style="grid-column:1/4">該当するマークがありません</div>';
+}
+function toggleTag(id){ tagSel.has(id)?tagSel.delete(id):tagSel.add(id); renderTagGrid(); updateSaveBtn(); }
+function updateSaveBtn(){ const b=document.getElementById('saveBtn'); b.disabled=tagSel.size===0; b.textContent=tagSel.size?('選択したマークを保存（'+tagSel.size+'件）'):'マークを選んでください'; }
+function saveCapture(){
+  if(tagSel.size===0) return;
+  const ordered=DB.filter(m=>tagSel.has(m.id)).map(m=>m.id);
+  const item={id:'r'+Date.now(),name:'読み取り '+dateStr(),marks:ordered,date:dateStr(),photo:capturedPhoto};
+  history.unshift(item); if(history.length>60) history=history.slice(0,60);
+  save(); currentResult=item; showResult(item); nav('result'); toast('履歴に保存しました');
+}
+
+/* ===== 結果 ===== */
+function showResult(r){
+  document.getElementById('resultCount').textContent=r.marks.length+'件の洗濯マーク';
+  const p=document.getElementById('resultPhoto');
+  if(r.photo){p.src=r.photo;p.classList.remove('hidden');}else{p.classList.add('hidden');p.removeAttribute('src');}
+  document.getElementById('resultMarks').innerHTML=r.marks.map(id=>{const m=markById(id);return m?markCard(m):'';}).join('');
+  updateFavBtn();
+}
+function markCard(m){
+  let html='<div class="mark-card"><div class="head"><div class="micon">'+m.icon+'</div>'
+    +'<div class="mtitle"><div class="cat">'+m.cat+'</div><div class="nm">'+m.name+'</div></div></div>'
+    +'<div class="desc">'+m.desc+'</div><div>'+m.method.map(t=>'<span class="tag">'+icon('checkS')+' '+t+'</span>').join('')+'</div>';
+  if(m.warn) html+='<div class="warn">'+icon('warn')+' <span>'+m.warn+'</span></div>';
+  return html+'</div>';
+}
+function openResult(id){
+  const it=history.find(x=>x.id===id)||favorites.find(x=>x.id===id); if(!it) return;
+  currentResult=it; showResult(it); nav('result');
+}
+function toggleFavCurrent(){
+  if(!currentResult) return;
+  const idx=favorites.findIndex(f=>f.id===currentResult.id);
+  if(idx>=0){ favorites.splice(idx,1); toast('お気に入りから削除しました'); }
+  else{
+    const nm=prompt('衣類の名前を入力してください（例：お気に入りのニット）', currentResult.name);
+    if(nm===null) return;
+    favorites.unshift({...currentResult,name:nm||currentResult.name});
+  }
+  save(); updateFavBtn();
+}
+function updateFavBtn(){
+  const on=currentResult&&favorites.some(f=>f.id===currentResult.id);
+  const b=document.getElementById('favToggle'); b.classList.toggle('on',on);
+  b.innerHTML=icon('star')+' '+(on?'お気に入り登録済み':'お気に入り登録');
+}
+
+/* ===== 検索 ===== */
+function renderCatTabs(elId,kind){
+  document.getElementById(elId).innerHTML=CATS.map(c=>{
+    const active=(kind==='search'?activeCat:tagCat)===c;
+    return '<div class="cat-tab'+(active?' active':'')+'" onclick="setCat(\''+kind+'\',\''+c+'\')">'+c+'</div>';
+  }).join('');
+}
+let activeCat='すべて';
+function setCat(kind,c){ if(kind==='search'){activeCat=c;renderCatTabs('catTabs','search');renderSearch();}else{tagCat=c;renderCatTabs('tagCatTabs','tag');renderTagGrid();} }
+function renderSearch(){
+  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  const list=DB.filter(m=>(activeCat==='すべて'||m.cat===activeCat)&&(m.name.toLowerCase().includes(q)||m.desc.toLowerCase().includes(q)||m.cat.includes(q)||m.method.join('').includes(q)));
+  document.getElementById('searchGrid').innerHTML=list.length?list.map(m=>'<div class="gcell" onclick="showDetail(\''+m.id+'\')">'+m.icon+'<div class="gn">'+m.name+'</div></div>').join(''):'<div class="empty" style="grid-column:1/4">該当するマークがありません</div>';
+}
+function showDetail(id){
+  const m=markById(id); const bg=document.createElement('div');
+  bg.className='modal-bg'; bg.onclick=e=>{if(e.target===bg)bg.remove();};
+  bg.innerHTML='<div class="modal"><div class="grip"></div><div class="pad">'+markCard(m)+'<button class="btn btn-primary" style="width:100%" onclick="this.closest(\'.modal-bg\').remove()">閉じる</button></div></div>';
+  document.getElementById('app').appendChild(bg);
+}
+
+/* ===== 履歴・お気に入り ===== */
+function renderHistory(){ document.getElementById('historyList').innerHTML=history.length?history.map(it=>rowCard(it,'hist')).join(''):'<div class="empty">読み取り履歴がありません。</div>'; }
+function renderFavorites(){ document.getElementById('favList').innerHTML=favorites.length?favorites.map(it=>rowCard(it,'fav')).join(''):'<div class="empty">お気に入りに登録した衣類はありません。<br>結果画面の「お気に入り登録」から追加できます。</div>'; }
+function delItem(kind,id){
+  if(kind==='hist') history=history.filter(x=>x.id!==id); else favorites=favorites.filter(x=>x.id!==id);
+  save(); renderHistory(); renderFavorites(); renderHome(); toast('削除しました');
+}
+function clearHistory(){ if(confirm('読み取り履歴をすべて削除しますか？')){history=[];save();renderHome();renderHistory();toast('履歴を削除しました');} }
+function clearAll(){ if(confirm('履歴とお気に入りをすべて削除しますか？')){history=[];favorites=[];save();renderHome();renderHistory();renderFavorites();toast('全データを削除しました');} }
+
+/* ===== 補助 ===== */
+function dateStr(){const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+let fontStep=0;
+function setFont(d){ fontStep=d===0?0:Math.max(-1,Math.min(2,fontStep+d)); document.getElementById('app').style.fontSize=(100+fontStep*8)+'%'; try{localStorage.setItem(LS.font,fontStep);}catch(e){} }
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1800);}
+function tick(){const d=new Date();document.getElementById('clock').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0');}
+function updateNetState(){document.getElementById('netState').textContent = navigator.onLine?'':'（オフライン動作中）';}
+
+/* ===== PWA インストール ===== */
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;document.getElementById('installBar').classList.remove('hidden');});
+function doInstall(){ if(deferredPrompt){deferredPrompt.prompt();deferredPrompt.userChoice.finally(()=>{deferredPrompt=null;document.getElementById('installBar').classList.add('hidden');});} }
+window.addEventListener('appinstalled',()=>document.getElementById('installBar').classList.add('hidden'));
+if('serviceWorker' in navigator && location.protocol!=='file:'){ window.addEventListener('load',()=>navigator.serviceWorker.register('service-worker.js').catch(()=>{})); }
+
+/* ===== 起動 ===== */
+loadIcons();
+load();
+try{fontStep=parseInt(localStorage.getItem(LS.font))||0;setFont(0);document.getElementById('app').style.fontSize=(100+fontStep*8)+'%';}catch(e){}
+renderHome();
+setInterval(tick,10000);tick();
+</script>
+</body>
+</html>
